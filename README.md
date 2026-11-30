@@ -1,6 +1,6 @@
 # Muse Voice Mode Shortcut (v1.7.0, built 2026-11-03)
 
-A one-icon **switch** for Muse voice mode on Jonathan's phone,
+A one-icon **switch** for Muse voice mode on the user's phone,
 built at his direct ask ("Create a Muse Voice Mode Shortcut apk
 using the same accessibility trick as Muse for Android Auto"),
 then tweaked the same night at his order: **each triggering is a
@@ -20,14 +20,14 @@ switch — on, off, on, off.**
   earlier the same night and superseded by this toggle version
   before any install; v1.1.0 uses the same cert, so any future
   build upgrades in place.
-- **Name: Muse Voice Mode Shortcut** (Jonathan's orders, same
+- **Name: Muse Voice Mode Shortcut** (the user's orders, same
   night: renamed from the v1.0.0–v1.1.0 display name "Muse
   Voice"; an intermediate v1.2.0 read "Muse Voice Shortcut" and
   he corrected it to the full **Muse Voice Mode Shortcut**,
   shipped as v1.3.0). App label, accessibility service label,
   setup screen, and both shortcut labels all read Muse Voice
   Mode Shortcut. Project directory is the name slug,
-  `~/workspace/muse-voice-mode-shortcut/`. The signing cert is
+  `<workspace>/muse-voice-mode-shortcut/`. The signing cert is
   unchanged across all versions, and the package was unchanged
   through v1.4.0, so v1.0.0–v1.4.0 all upgraded in place;
   v1.5.x renamed the package (below), so it installs fresh.
@@ -64,19 +64,19 @@ Five entry points, all flipping the same switch:
    home-screen shortcut" button uses
    `ShortcutManager.requestPinShortcut` → same `ShortcutActivity`.
 4. **Galaxy S24+ side button, long press** — the mapping
-   Jonathan actually uses day to day (his setup, recorded
+   the user actually uses day to day (his setup, recorded
    2026-11-01; see the next section).
 5. **Galaxy Buds touch and hold, "Digital assistant"** (v1.7.0,
-   Jonathan's ask 2026-11-03, from his screenshot of the Buds
+   the user's ask 2026-11-03, from his screenshot of the Buds
    chooser): `ShortcutActivity` declares `ACTION_ASSIST` +
    `ACTION_VOICE_COMMAND`, so it appears in the Buds'
    "Complete action using" chooser alongside Bixby, Google,
    Home Assistant, and MacroDroid — see the Buds section below.
 
-## How Jonathan uses it — side button long press (Galaxy S24+)
+## How the user uses it — side button long press (Galaxy S24+)
 
 The shortcut is mapped to the **long press of the side button**
-on Jonathan's Galaxy S24+, so voice mode is one hardware press
+on the user's Galaxy S24+, so voice mode is one hardware press
 away, no screen interaction needed:
 
 - **Long press once** → switch ON, Muse voice session starts.
@@ -98,9 +98,9 @@ Shortcut**. Notes:
   slot — Muse keeps no assistant role, and Gemini's own
   triggers are untouched.
 
-## How Jonathan uses it — Galaxy Buds touch and hold (v1.7.0)
+## How the user uses it — Galaxy Buds touch and hold (v1.7.0)
 
-Jonathan's ask (2026-11-03, with a screenshot of his Buds
+the user's ask (2026-11-03, with a screenshot of his Buds
 settings): in **Galaxy Wearable → Touch and hold**, the **Left**
 bud is set to **Digital assistant**, and tapping it opens the
 system chooser **"Complete action using"** — which listed only
@@ -128,7 +128,7 @@ changes — v1.7.0 upgrades v1.6.0 **in place**, and the
 accessibility grant and side-button mapping carry over
 untouched.
 
-**Setup on the phone (Jonathan's hands, ~30 seconds):**
+**Setup on the phone (the user's hands, ~30 seconds):**
 
 1. Install `Muse-Voice-Mode-Shortcut-1.7.0.apk` (in-place
    upgrade — do NOT uninstall the old one first).
@@ -157,7 +157,7 @@ Notes:
 - If a session is already running, a Buds hold ends it (the
   switch is shared with every entry point — the persisted state
   is one switch, not one per surface).
-- On-device verification is Jonathan's first hold: the chooser
+- On-device verification is the user's first hold: the chooser
   listing is verifiable from the packaged manifest (done at
   build time — see the v1.7.0 section), but only a real Buds
   hold proves Samsung's Wearable app routes it as expected.
@@ -195,7 +195,7 @@ tap would try to end an already-ended session (harmless — the
 hunt times out into Back → Home) and the tap after that starts
 fresh. The switch self-heals every other tap.
 
-## One-time setup (Jonathan's hands)
+## One-time setup (the user's hands)
 
 1. Install the current APK (`Muse-Voice-Mode-Shortcut-1.7.0.apk`).
    Coming from v1.6.0 (or v1.5.1) it upgrades **in place** — same
@@ -242,7 +242,7 @@ run if absent.
 - `github-export/` — scrubbed source snapshot for the GitHub
   upstream bundle (same pattern as Muse Drive's export)
 
-## v1.4.0 — Muse Widget app icon (2026-11-01, Jonathan's order)
+## v1.4.0 — Muse Widget app icon (2026-11-01, the user's order)
 
 All Muse APKs now carry the same app icon as the Muse Widget
 app ("set all muse apks app icons to the same app icon used by
@@ -260,7 +260,7 @@ code 5, same signing cert, upgrades in place.
 
 ## v1.5.0 → v1.5.1 — package renamed to the family scheme (2026-11-01)
 
-Jonathan's orders the same night: **all APKs and package names
+the user's orders the same night: **all APKs and package names
 match their GitHub project names**, reinstalls accepted — then
 refined minutes later: **all his app packages follow one family
 scheme, `com.jonathancruzate.metamuse<product>`**, modeled on
@@ -324,7 +324,7 @@ v1.6.0 is the release build of the rename documented in the
 v1.5.0 → v1.5.1 section above: the package is
 **`com.jonathancruzate.metamusevoicemodeshortcut`** — the family
 segment `com.jonathancruzate.metamuse` + `voicemodeshortcut`,
-aligned with the taxonomy of Jonathan's other Meta Muse
+aligned with the taxonomy of the user's other Meta Muse
 companion apps (Meta Muse Widget, Meta Muse Android Auto) and
 modeled on Meta's own Muse app packages. No code changes from
 v1.5.1; v1.6.0 supersedes it purely on versioning
@@ -348,7 +348,7 @@ of this same rename, so 1.6.0 could not reuse it).
 
 ## v1.7.0 — Galaxy Buds digital-assistant mapping (2026-11-03)
 
-Jonathan's ask, with his screenshot of the Buds "Touch and
+the user's ask, with his screenshot of the Buds "Touch and
 hold" screen: the Left bud is set to **Digital assistant**, the
 system's "Complete action using" chooser lists Bixby, Google,
 Home Assistant, and MacroDroid — and Muse Voice Mode Shortcut
@@ -384,12 +384,12 @@ wasn't in it, because the app handled no assistant intent.
   the Buds flow (full steps in the Buds section above). The one
   remaining verification is on-device: Muse appearing in the
   "Complete action using" list and a real Buds hold flipping
-  the switch are Jonathan's first-hold test.
+  the switch are the user's first-hold test.
 
 ## v1.8.1 (2026-11-21) — unique Muse app icon
 
 Icon-only release (versionCode 11). Launcher icon is now this app's own
-from the approved unique Muse app icon set (`~/workspace/muse-app-logos/`):
+from the approved unique Muse app icon set (`<workspace>/muse-app-logos/`):
 original Muse blue M on a light tile plus a pink microphone badge,
 superseding the 2026-11-01 all-same-icon rule. Legacy mipmaps + round +
 adaptive icon (background #F0F2F5, foreground at 76% centred). Verified:
