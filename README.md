@@ -1,4 +1,4 @@
-# Muse Voice Mode Shortcut (v1.7.0, built 2026-11-03)
+# Muse Voice Mode Shortcut (v1.8.2)
 
 A one-icon **switch** for Muse voice mode on the user's phone,
 built at his direct ask ("Create a Muse Voice Mode Shortcut apk
@@ -396,3 +396,7 @@ adaptive icon (background #F0F2F5, foreground at 76% centred). Verified:
 icon extracted from the built APK matches the approved art; apksigner
 verify passed. APK: Muse-Voice-Mode-Shortcut-1.8.1.apk, SHA-256 `2d7e3b9872c3896050c0ff3e7ddb14b7ad0e9dc2ecd18a3605048744b204ee68`.
 Not installed by this handling; ready to install.
+
+## Updates with Obtainium
+
+Or add this repo in [Obtainium](https://github.com/ImranR98/Obtainium): it tracks the GitHub releases and keeps the app updated automatically. It works really well.
