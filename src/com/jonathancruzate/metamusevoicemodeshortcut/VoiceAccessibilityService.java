@@ -9,29 +9,42 @@ import android.view.accessibility.AccessibilityNodeInfo;
 import java.util.List;
 
 /** The accessibility trick, lifted from Muse for Android Auto
- *  (DriveAccessibilityService v2.1/v2.0) — both halves of the toggle:
+ *  (DriveAccessibilityService v2.1/v2.0) — and, since v1.9.0, the
+ *  toggle's decision-maker.
  *
- *  START (v2.1 trick): hatch://voice is TrustedCaller-gated to
- *  Meta-signed apps, so no outside app can deep-link into Muse
- *  voice. Instead the shortcut opens Muse via ACTION_ASSIST and
- *  this service taps Muse's own voice button when the Muse window
- *  appears (VoiceState.awaitingVoiceTap).
- *
- *  END (v2.0 trick): same hunt against Muse's end-call control
- *  (VoiceState.awaitingEndTap), fallback Back -> Home.
+ *  STATELESS TOGGLE (the user's orders, 2026-12-11): there is no
+ *  stored on/off state anywhere. A trigger arms ONE hunt
+ *  (VoiceState.awaitingToggle) and opens Muse. When the Muse
+ *  window is readable, the hunt decides from what is live on
+ *  screen:
+ *    - voice-session UI present (the session markers below, the
+ *      same set Muse Device Assistance v1.5.2 verified live)
+ *      -> this trigger ENDS the session: tap the end-call button
+ *         (fallback Back -> Home).
+ *    - no session UI -> this trigger STARTS a session: tap
+ *      Muse's own voice button (hatch://voice is
+ *      TrustedCaller-gated to Meta-signed apps, so the tap is
+ *      the only way in).
+ *  The decision latches in memory for this hunt only
+ *  (VoiceState.toggleDecided / toggleEnding) so retries pursue
+ *  one direction; it is cleared when the hunt resolves and is
+ *  never persisted.
  *
  *  Hunt candidates (REA-derived, identical to Muse Drive):
  *    voice: view-ids hatch_voice_button / voice_button /
  *           voice_call_button / start_voice_button, then exact
  *           labels "Voice call" / "Start voice call" / "Voice mode"
  *           / "Voice" / "Talk"
- *    end:   view-ids end_voice_button / end_call_button /
- *           voice_end_call, then exact labels "End call" /
+ *    session markers: view-ids hatch-voice-end-call-button /
+ *           hatch-voice-call-connected / hatch-floating-call-controls
+ *           / end_voice_button / end_call_button / voice_end_call,
+ *           then exact labels "End voice call" / "Mute voice call"
+ *    end:   the marker view-ids, then exact labels "End call" /
  *           "End voice call" / "Hang up" / "Leave call" / "End"
- *  Each hunt retries for ~9s while the UI renders; a short buzz
- *  confirms the tap landed. The service does nothing at all unless
- *  a shortcut tap armed a hunt, and only ever inspects the Muse
- *  window. */
+ *  The hunt retries for ~9s while the UI renders; a short buzz
+ *  confirms a start tap landed, a double buzz an end. The service
+ *  does nothing at all unless a trigger armed a hunt, and only
+ *  ever inspects the Muse window. */
 public class VoiceAccessibilityService extends AccessibilityService {
 
     public static volatile VoiceAccessibilityService instance;
@@ -55,55 +68,131 @@ public class VoiceAccessibilityService extends AccessibilityService {
                 || !"com.facebook.aura".contentEquals(event.getPackageName())) {
             return;
         }
-        if (VoiceState.awaitingVoiceTap) scheduleVoiceHunt();
-        if (VoiceState.awaitingEndTap) scheduleEndHunt();
+        if (VoiceState.awaitingToggle) scheduleToggleHunt();
     }
 
     @Override
     public void onInterrupt() {}
 
-    // ---- START hunt ----
+    /** Kick from VoiceLauncher.toggle(): covers the case where
+     *  Muse was already foreground and its re-launch emits no
+     *  fresh window event. Single-flight with the event path. */
+    public void beginToggleHunt() {
+        if (VoiceState.awaitingToggle) scheduleToggleHunt();
+    }
 
-    private int voiceHuntAttempts = 0;
-    private boolean voiceHuntRunning = false;
-    private final Runnable voiceHuntStep = new Runnable() {
+    // ---- the one hunt ----
+
+    private int huntAttempts = 0;
+    private boolean huntRunning = false;
+    private final Runnable huntStep = new Runnable() {
         @Override
         public void run() {
-            if (!VoiceState.awaitingVoiceTap) {
-                voiceHuntRunning = false;
+            if (!VoiceState.awaitingToggle) {
+                huntRunning = false;
                 return;
             }
-            if (tryTapVoiceButton()) {
-                VoiceState.awaitingVoiceTap = false;
-                voiceHuntRunning = false;
-                VoiceLauncher.buzz(VoiceAccessibilityService.this, 80);
-                return;
+            AccessibilityNodeInfo root = museRoot();
+            if (root != null) {
+                if (!VoiceState.toggleDecided) {
+                    VoiceState.toggleEnding = isVoiceSessionLive(root);
+                    VoiceState.toggleDecided = true;
+                    if (VoiceState.toggleEnding) {
+                        // Double buzz = ending, as before.
+                        VoiceLauncher.buzz(VoiceAccessibilityService.this, 120);
+                        final Handler h = handler;
+                        h.postDelayed(new Runnable() {
+                            @Override public void run() {
+                                VoiceLauncher.buzz(VoiceAccessibilityService.this, 120);
+                            }
+                        }, 200);
+                    }
+                }
+                boolean tapped = VoiceState.toggleEnding
+                        ? tryTapEndButton(root)
+                        : tryTapVoiceButton(root);
+                if (tapped) {
+                    boolean ending = VoiceState.toggleEnding;
+                    VoiceState.clearHunt();
+                    huntRunning = false;
+                    if (ending) {
+                        maybeRelock();
+                    } else {
+                        VoiceLauncher.buzz(VoiceAccessibilityService.this, 80);
+                        // v1.8.0: if we unlocked the phone for this
+                        // start, lock it again once the session has
+                        // had a moment to settle.
+                        if (VoiceState.weUnlockedPhone) {
+                            handler.postDelayed(new Runnable() {
+                                @Override public void run() { maybeRelock(); }
+                            }, 3000);
+                        }
+                    }
+                    return;
+                }
             }
-            voiceHuntAttempts++;
-            if (voiceHuntAttempts >= 10) { // ~9s of retries, then stop
-                VoiceState.awaitingVoiceTap = false;
-                voiceHuntRunning = false;
-                // Switch stays ON: the tap armed a session start and
-                // Muse is open; if the button never rendered the
-                // next tap still reads as OFF, which is the safe
-                // direction (it can only try to end, never stack
-                // a second start hunt).
+            huntAttempts++;
+            if (huntAttempts >= 10) { // ~9s of retries, then stop
+                boolean ending = VoiceState.toggleDecided && VoiceState.toggleEnding;
+                VoiceState.clearHunt();
+                huntRunning = false;
+                if (ending) {
+                    // End fallback chain, as before: Back -> Home.
+                    performGlobalAction(GLOBAL_ACTION_BACK);
+                    handler.postDelayed(new Runnable() {
+                        @Override public void run() {
+                            performGlobalAction(GLOBAL_ACTION_HOME);
+                            maybeRelock();
+                        }
+                    }, 600);
+                } else {
+                    // Start hunt found no voice button (or the Muse
+                    // window never became readable): nothing was
+                    // tapped and nothing is stored, so the next
+                    // trigger decides fresh from the live screen.
+                    maybeRelock();
+                }
                 return;
             }
             handler.postDelayed(this, 900);
         }
     };
 
-    private void scheduleVoiceHunt() {
-        if (voiceHuntRunning) return;
-        voiceHuntRunning = true;
-        voiceHuntAttempts = 0;
-        handler.postDelayed(voiceHuntStep, 400);
+    private void scheduleToggleHunt() {
+        if (huntRunning) return;
+        huntRunning = true;
+        huntAttempts = 0;
+        handler.postDelayed(huntStep, 400);
     }
 
-    private boolean tryTapVoiceButton() {
-        AccessibilityNodeInfo root = museRoot();
-        if (root == null) return false;
+    // ---- live-session detection ----
+
+    private static final String[] SESSION_IDS = {
+            "com.facebook.aura:id/hatch-voice-end-call-button",
+            "com.facebook.aura:id/hatch-voice-call-connected",
+            "com.facebook.aura:id/hatch-floating-call-controls",
+            "com.facebook.aura:id/end_voice_button",
+            "com.facebook.aura:id/end_call_button",
+            "com.facebook.aura:id/voice_end_call",
+    };
+    private static final String[] SESSION_LABELS = {"End voice call", "Mute voice call", "End call", "Hang up", "Leave call"};
+
+    /** True when the Muse window shows a live voice session.
+     *  Detection only — this never clicks. */
+    private boolean isVoiceSessionLive(AccessibilityNodeInfo root) {
+        for (String id : SESSION_IDS) {
+            List<AccessibilityNodeInfo> nodes = root.findAccessibilityNodeInfosByViewId(id);
+            if (nodes != null && !nodes.isEmpty()) return true;
+        }
+        for (String label : SESSION_LABELS) {
+            if (findByLabel(root, label) != null) return true;
+        }
+        return false;
+    }
+
+    // ---- taps ----
+
+    private boolean tryTapVoiceButton(AccessibilityNodeInfo root) {
         String[] ids = {
                 "com.facebook.aura:id/hatch_voice_button",
                 "com.facebook.aura:id/voice_button",
@@ -118,52 +207,15 @@ public class VoiceAccessibilityService extends AccessibilityService {
         return tapByLabel(root, labels);
     }
 
-    // ---- END hunt ----
-
-    private int endHuntAttempts = 0;
-    private boolean endHuntRunning = false;
-    private final Runnable endHuntStep = new Runnable() {
-        @Override
-        public void run() {
-            if (!VoiceState.awaitingEndTap) {
-                endHuntRunning = false;
-                return;
-            }
-            if (tryTapEndButton()) {
-                VoiceState.awaitingEndTap = false;
-                endHuntRunning = false;
-                return;
-            }
-            endHuntAttempts++;
-            if (endHuntAttempts >= 10) { // ~9s, then the fallback chain
-                VoiceState.awaitingEndTap = false;
-                endHuntRunning = false;
-                performGlobalAction(GLOBAL_ACTION_BACK);
-                handler.postDelayed(new Runnable() {
-                    @Override public void run() { performGlobalAction(GLOBAL_ACTION_HOME); }
-                }, 600);
-                return;
-            }
-            handler.postDelayed(this, 900);
-        }
+    private static final String[] END_TAP_IDS = {
+            "com.facebook.aura:id/hatch-voice-end-call-button",
+            "com.facebook.aura:id/end_voice_button",
+            "com.facebook.aura:id/end_call_button",
+            "com.facebook.aura:id/voice_end_call",
     };
 
-    private void scheduleEndHunt() {
-        if (endHuntRunning) return;
-        endHuntRunning = true;
-        endHuntAttempts = 0;
-        handler.postDelayed(endHuntStep, 400);
-    }
-
-    private boolean tryTapEndButton() {
-        AccessibilityNodeInfo root = museRoot();
-        if (root == null) return false;
-        String[] ids = {
-                "com.facebook.aura:id/end_voice_button",
-                "com.facebook.aura:id/end_call_button",
-                "com.facebook.aura:id/voice_end_call",
-        };
-        for (String id : ids) {
+    private boolean tryTapEndButton(AccessibilityNodeInfo root) {
+        for (String id : END_TAP_IDS) {
             List<AccessibilityNodeInfo> nodes = root.findAccessibilityNodeInfosByViewId(id);
             if (nodes != null && !nodes.isEmpty() && clickNode(nodes.get(0))) return true;
         }
@@ -172,6 +224,16 @@ public class VoiceAccessibilityService extends AccessibilityService {
     }
 
     // ---- shared helpers ----
+
+    /** Re-lock (v1.8.0): only when WE unlocked the phone for this
+     *  trigger — restores the locked state the user left it in. */
+    private void maybeRelock() {
+        if (!VoiceState.weUnlockedPhone) return;
+        VoiceState.weUnlockedPhone = false;
+        try {
+            performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN);
+        } catch (Exception ignored) {}
+    }
 
     private AccessibilityNodeInfo museRoot() {
         AccessibilityNodeInfo root = getRootInActiveWindow();
@@ -182,32 +244,38 @@ public class VoiceAccessibilityService extends AccessibilityService {
         return root;
     }
 
-    private boolean tapByLabel(AccessibilityNodeInfo root, String[] labels) {
-        for (String label : labels) {
-            List<AccessibilityNodeInfo> nodes = root.findAccessibilityNodeInfosByText(label);
-            if (nodes != null) {
-                for (AccessibilityNodeInfo n : nodes) {
-                    CharSequence t = n.getText();
-                    CharSequence d = n.getContentDescription();
-                    if ((t != null && label.equalsIgnoreCase(t.toString()))
-                            || (d != null && label.equalsIgnoreCase(d.toString()))) {
-                        if (clickNode(n)) return true;
-                    }
+    private AccessibilityNodeInfo findByLabel(AccessibilityNodeInfo root, String label) {
+        List<AccessibilityNodeInfo> nodes = root.findAccessibilityNodeInfosByText(label);
+        if (nodes != null) {
+            for (AccessibilityNodeInfo n : nodes) {
+                CharSequence t = n.getText();
+                CharSequence d = n.getContentDescription();
+                if ((t != null && label.equalsIgnoreCase(t.toString()))
+                        || (d != null && label.equalsIgnoreCase(d.toString()))) {
+                    return n;
                 }
             }
-            if (searchByDescription(root, label)) return true;
         }
-        return false;
+        return searchByDescriptionNode(root, label);
     }
 
-    private boolean searchByDescription(AccessibilityNodeInfo node, String label) {
-        if (node == null) return false;
+    private AccessibilityNodeInfo searchByDescriptionNode(AccessibilityNodeInfo node, String label) {
+        if (node == null) return null;
         CharSequence desc = node.getContentDescription();
-        if (desc != null && label.equalsIgnoreCase(desc.toString()) && clickNode(node)) {
-            return true;
+        if (desc != null && label.equalsIgnoreCase(desc.toString())) {
+            return node;
         }
         for (int i = 0; i < node.getChildCount(); i++) {
-            if (searchByDescription(node.getChild(i), label)) return true;
+            AccessibilityNodeInfo found = searchByDescriptionNode(node.getChild(i), label);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    private boolean tapByLabel(AccessibilityNodeInfo root, String[] labels) {
+        for (String label : labels) {
+            AccessibilityNodeInfo n = findByLabel(root, label);
+            if (n != null && clickNode(n)) return true;
         }
         return false;
     }

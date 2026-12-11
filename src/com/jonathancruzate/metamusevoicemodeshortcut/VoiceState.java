@@ -1,47 +1,61 @@
 package com.jonathancruzate.metamusevoicemodeshortcut;
 
-import android.content.Context;
-import android.content.SharedPreferences;
-
-/** State for the toggle.
+/** Transient flags for ONE in-flight toggle trigger. Nothing here
+ *  is stored, persisted, or remembered between triggers.
  *
- *  The shortcut is a SWITCH (Jonathan's tweak, 2026-11-01): each
- *  trigger flips the session — OFF -> ON starts voice, ON -> OFF
- *  ends it, alternating. That state has to survive the shortcut
- *  activity finishing and the process being killed between taps,
- *  so sessionActive lives in SharedPreferences, not just memory.
+ *  NO STORED STATE (the user's order, 2026-12-11 — "No stored
+ *  state is necessary"): up to v1.8.2 the toggle decided its
+ *  direction from a SharedPreferences flag (`voice_state/
+ *  session_active`) written at tap time. That flag is a second,
+ *  stale copy of a fact the phone already knows — whether a Muse
+ *  voice session is live — and the two diverged whenever a session
+ *  ended inside Muse, Muse crashed, or the accessibility service
+ *  was off at tap time. The symptom he hit on 2026-12-11: a press
+ *  meant to start a session read the stale ON flag, took the OFF
+ *  path, and toasted "Turning off needs the ... accessibility
+ *  service enabled". Since v1.9.0 the toggle stores nothing: it
+ *  opens Muse, looks at the live Muse window, and decides from
+ *  what is actually on screen (session UI present -> end it;
+ *  absent -> start it).
  *
- *  awaitingVoiceTap / awaitingEndTap are transient hunt flags: set
- *  BEFORE Muse is opened, the accessibility service taps Muse's
- *  own voice / end-call button when the Muse window appears.
+ *  What remains is per-trigger working memory only, all in-memory
+ *  and all cleared when the hunt resolves:
+ *    awaitingToggle — a toggle hunt is armed.
+ *    toggleDecided / toggleEnding — the live decision for THIS
+ *      hunt, latched on the first readable Muse window so retries
+ *      keep pursuing the same direction for this one trigger.
+ *  If the process dies mid-hunt the flags die with it, which is
+ *  correct: the hunt dies too (the accessibility service is in
+ *  this process), and the next trigger decides fresh.
+ *
  *  (hatch://voice is TrustedCaller-gated to Meta-signed apps; the
- *  tap is the only way in — same trick as Muse for Android Auto.) */
+ *  accessibility tap is the only way in — same trick as Muse for
+ *  Android Auto.) */
 public final class VoiceState {
-    private static final String PREFS = "voice_state";
-    private static final String KEY_ACTIVE = "session_active";
 
-    public static volatile boolean awaitingVoiceTap = false;
-    public static volatile boolean awaitingEndTap = false;
-    /** In-memory mirror of the persisted flag; prefs are truth. */
-    public static volatile boolean sessionActive = false;
+    public static volatile boolean awaitingToggle = false;
+    public static volatile boolean toggleDecided = false;
+    public static volatile boolean toggleEnding = false;
+
+    /** Locked-screen gate (v1.8.0, the user 2026-11-12 00:14 EST —
+     *  "if my screen is locked it should ... try to unlock the
+     *  phone and then lock it again"): a trigger that finds the
+     *  keyguard locked defers into UnlockActivity (wake +
+     *  requestDismissKeyguard + poll) and continues only once the
+     *  phone is actually unlocked; weUnlockedPhone marks that WE
+     *  opened it, so the hunt's end re-locks. Mirrors Muse Device
+     *  Assistance v1.19 — same mechanism, shared behavior.
+     *  In-memory only. */
+    public static volatile boolean unlockInFlight = false;
+    public static volatile boolean pendingToggle = false;
+    public static volatile boolean weUnlockedPhone = false;
 
     private VoiceState() {}
 
-    public static boolean isActive(Context ctx) {
-        try {
-            SharedPreferences p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-            sessionActive = p.getBoolean(KEY_ACTIVE, sessionActive);
-        } catch (Exception ignored) {
-        }
-        return sessionActive;
-    }
-
-    public static void setActive(Context ctx, boolean active) {
-        sessionActive = active;
-        try {
-            SharedPreferences p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-            p.edit().putBoolean(KEY_ACTIVE, active).apply();
-        } catch (Exception ignored) {
-        }
+    /** Clear the per-trigger hunt flags (hunt resolved or aborted). */
+    public static void clearHunt() {
+        awaitingToggle = false;
+        toggleDecided = false;
+        toggleEnding = false;
     }
 }

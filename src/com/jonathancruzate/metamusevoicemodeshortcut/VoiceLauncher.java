@@ -2,72 +2,59 @@ package com.jonathancruzate.metamusevoicemodeshortcut;
 
 import android.content.Context;
 import android.content.Intent;
-import android.os.Handler;
-import android.os.Looper;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.widget.Toast;
 
-/** The toggle itself, plus the one external intent this app fires:
- *  ACTION_ASSIST into Muse (com.facebook.aura) — the ungated
- *  surface REA verified for Muse Drive.
- *
- *    toggle() while OFF -> ON:  arm the voice-button hunt, open
- *                               Muse; the accessibility service
- *                               taps Muse's voice button, which
- *                               starts the session.
- *    toggle() while ON  -> OFF: bring Muse to the foreground, arm
- *                               the end-button hunt; the service
- *                               taps Muse's end-call button
- *                               (fallback Back -> Home). */
+/** The toggle — the ONLY entry point (the user's orders,
+ *  2026-12-11: no separate turning-on / turning-off functions,
+ *  and no stored state). toggle() does not know or remember
+ *  whether voice mode is on: it arms one hunt, opens Muse via
+ *  ACTION_ASSIST (the ungated surface REA verified for Muse
+ *  Drive), and the accessibility service decides from the live
+ *  Muse window — session UI present means end it, absent means
+ *  start it. See VoiceAccessibilityService. */
 public final class VoiceLauncher {
 
     private VoiceLauncher() {}
 
     public static void toggle(Context ctx) {
-        if (VoiceState.isActive(ctx)) {
-            endVoice(ctx);
-        } else {
-            launchVoice(ctx);
-        }
-    }
-
-    public static void launchVoice(Context ctx) {
-        // Arm the hunt + flip the switch FIRST: the Muse window can
-        // appear before a later set would land.
-        VoiceState.awaitingEndTap = false;
-        VoiceState.awaitingVoiceTap = true;
-        VoiceState.setActive(ctx, true);
-        startClaudeAssist(ctx);
-    }
-
-    public static void endVoice(Context ctx) {
-        VoiceState.awaitingVoiceTap = false;
-        VoiceState.awaitingEndTap = true;
-        VoiceState.setActive(ctx, false);
-        buzz(ctx, 120);
-        final Context appCtx = ctx.getApplicationContext();
-        new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
-            @Override public void run() { buzz(appCtx, 120); }
-        }, 200);
-
         VoiceAccessibilityService a11y = VoiceAccessibilityService.instance;
         if (a11y == null) {
-            VoiceState.awaitingEndTap = false;
+            // Without the service there is no hunt and no way to
+            // read the live window, so there is nothing to flip.
+            // One generic message: naming a direction here would
+            // be guessing, because direction is decided on screen,
+            // not in advance.
             Toast.makeText(ctx,
-                    "Turning off needs the Muse Voice Mode Shortcut accessibility service enabled",
+                    "Muse Voice Mode Shortcut needs its accessibility service enabled",
                     Toast.LENGTH_LONG).show();
-            // Still flipped OFF: without the service there is no live
-            // hunt, and leaving the switch ON would invert the next tap.
             return;
         }
-        // Bring Muse forward so its voice screen (and end button)
-        // is the active window, then the service hunts it. If Muse
-        // is already foreground this is a no-op re-launch.
-        bringClaudeForward(ctx);
+        // Locked-screen gate (v1.8.0): if the keyguard is locked,
+        // defer into the unlock trampoline; its success path
+        // re-enters toggle() once the phone is unlocked. Nothing
+        // is armed yet at this point, so an aborted unlock leaves
+        // nothing behind — there is no state to leave wrong.
+        if (!VoiceState.unlockInFlight && UnlockActivity.isLocked(ctx)) {
+            VoiceState.unlockInFlight = true;
+            VoiceState.pendingToggle = true;
+            UnlockActivity.start(ctx.getApplicationContext());
+            return;
+        }
+        // Arm the hunt FIRST: the Muse window can appear before a
+        // later arm would land.
+        VoiceState.clearHunt();
+        VoiceState.awaitingToggle = true;
+        startClaudeAssist(ctx);
+        // If Muse was already foreground, its window may not emit
+        // a fresh event for the re-launch; kick the hunt directly
+        // as well. The service's scheduler is single-flight, so
+        // the event path and this kick never double-run.
+        a11y.beginToggleHunt();
     }
 
-    /** Start Muse via ACTION_ASSIST. Explicit component first,
+    /** Open Muse via ACTION_ASSIST. Explicit component first,
      *  implicit ACTION_ASSIST as fallback. */
     public static void startClaudeAssist(Context ctx) {
         Intent explicit = new Intent(Intent.ACTION_ASSIST);
@@ -85,27 +72,8 @@ public final class VoiceLauncher {
             ctx.startActivity(implicit);
         } catch (Exception ignored) {
             // Muse not installed / not resolvable: undo the arming
-            VoiceState.awaitingVoiceTap = false;
-            VoiceState.awaitingEndTap = false;
+            VoiceState.clearHunt();
         }
-    }
-
-    /** Bring Muse to the foreground for the OFF hunt: package
-     *  launch intent first (lands on Muse's current screen, which
-     *  during a live session is the voice screen), ACTION_ASSIST
-     *  as fallback. */
-    public static void bringClaudeForward(Context ctx) {
-        try {
-            Intent launch = ctx.getPackageManager().getLaunchIntentForPackage("com.facebook.aura");
-            if (launch != null) {
-                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                ctx.startActivity(launch);
-                return;
-            }
-        } catch (Exception ignored) {
-            // fall through
-        }
-        startClaudeAssist(ctx);
     }
 
     public static void buzz(Context ctx, long ms) {

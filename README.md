@@ -1,4 +1,4 @@
-# Muse Voice Mode Shortcut (v1.8.2)
+# Muse Voice Mode Shortcut (v1.9.0)
 
 A one-icon **switch** for Muse voice mode on the user's phone,
 built at his direct ask ("Create a Muse Voice Mode Shortcut apk
@@ -11,8 +11,8 @@ switch — on, off, on, off.**
   (Renamed in v1.5.x from `com.jonathancruzate.musevoice` — see
   the v1.5.0 → v1.5.1 section below. The rename is a reinstall,
   not an in-place upgrade.)
-- APK: `Muse-Voice-Mode-Shortcut-1.7.0.apk`, 124,300 B,
-  SHA-256 `2974ab84865942c83b34a92bcadc3667eb457d56693036904991ce771e647de5`.
+- APK: `Muse-Voice-Mode-Shortcut-1.9.0.apk`, 145,046 B,
+  SHA-256 `23f8baad4a9c2c9f8a9fb3b071cd2a61b5d034791b4f5e56aed331ca2178ce1f`.
 - Signing cert (own keystore in `keystore/`, password file
   alongside, 0600): SHA-256
   `b07b56806223d7461ad9149522ee9562ee91b689ae1d43750e08bd1f868a4b62`.
@@ -37,27 +37,40 @@ switch — on, off, on, off.**
 
 ## The switch
 
-| Tap | State before | What happens |
-|---|---|---|
-| 1st | OFF | Opens Muse via `ACTION_ASSIST`, accessibility service taps Muse's own **voice button** → voice session starts. Short buzz confirms the tap. Switch flips ON. |
-| 2nd | ON | Double buzz, brings Muse forward, accessibility service taps Muse's **end-call button** (fallback Back → Home) → session ends. Switch flips OFF. |
-| 3rd | OFF | ON again. Alternates forever. |
+| What is live at tap time | What happens |
+|---|---|
+| No voice session | Opens Muse via `ACTION_ASSIST`; the accessibility service sees no session UI and taps Muse's own **voice button** → session starts. Short buzz confirms the tap. |
+| A voice session | Opens Muse via `ACTION_ASSIST`; the service sees the session UI, double-buzzes, and taps Muse's **end-call button** (fallback Back → Home) → session ends. |
 
-The on/off state is persisted in SharedPreferences
-(`voice_state/session_active`), so the alternation survives the
-shortcut activity finishing and the process being killed between
-taps. The switch flips at tap time (before Muse opens), so a
-hunt that never finds its button still leaves the next tap in
-the safe direction.
+**No stored state (v1.9.0, the user's order 2026-12-11 — "No
+stored state is necessary").** Up to v1.8.2 the direction was
+decided by a SharedPreferences flag (`voice_state/session_active`)
+written at tap time — a stale copy of a fact the phone already
+knows, which diverged whenever a session ended inside Muse,
+Muse crashed, or the service was off at tap time (the user's
+2026-12-11 press: stale ON → the OFF path → a "Turning off needs
+the accessibility service" toast on a press meant to start a
+session). Since v1.9.0 there is exactly one function,
+`VoiceLauncher.toggle()`, no separate turn-on / turn-off
+functions, and nothing persisted: the toggle opens Muse, the
+service reads the live window (session markers
+`hatch-voice-end-call-button`, `hatch-voice-call-connected`,
+`hatch-floating-call-controls`, the end-call ids, "End voice
+call" / "Mute voice call" — the set Muse Device Assistance
+v1.5.2 verified live), and that reading decides. The decision
+latches in memory for that one hunt only and is never written
+anywhere, so the switch cannot desync: there is nothing to
+desync. If the accessibility service is not running, toggle()
+shows one direction-free toast ("Muse Voice Mode Shortcut needs
+its accessibility service enabled") and does nothing else.
 
 Five entry points, all flipping the same switch:
 
 1. **Launcher icon "Muse Voice Mode Shortcut"** (`MainActivity`, translucent):
-   with the accessibility service enabled it flips and finishes
+   with the accessibility service enabled it toggles and finishes
    before any UI draws — no flash. With the service not yet
    enabled, the same tap shows the one-time setup screen instead
-   of failing silently (setup status line also shows the current
-   switch state).
+   of failing silently.
 2. **Long-press app shortcut "Muse Voice Mode Shortcut"**
    (`res/xml/shortcuts.xml` → `ShortcutActivity`, no UI ever).
 3. **Pinned home-screen shortcut**: the setup screen's "Add
@@ -155,8 +168,9 @@ Notes:
 - The other bud keeps its own mapping (his Right bud stays on
   **Switch noise controls**), so ANC toggling is untouched.
 - If a session is already running, a Buds hold ends it (the
-  switch is shared with every entry point — the persisted state
-  is one switch, not one per surface).
+  switch is shared with every entry point, and since v1.9.0
+  there is no per-surface or stored state at all — each hold
+  reads the live session).
 - On-device verification is the user's first hold: the chooser
   listing is verifiable from the packaged manifest (done at
   build time — see the v1.7.0 section), but only a real Buds
@@ -189,15 +203,14 @@ The service only ever inspects the Muse window
 No volume-key filtering in this app (that's Muse Drive's car
 surface, not the switch).
 
-Known desync edge: ending a session from inside Muse's own UI
-(or Muse crashing) doesn't flip the stored switch, so the next
-tap would try to end an already-ended session (harmless — the
-hunt times out into Back → Home) and the tap after that starts
-fresh. The switch self-heals every other tap.
+Desync: impossible by construction since v1.9.0 — there is no
+stored switch to diverge. (Pre-v1.9.0 edge, retired: ending a
+session from inside Muse's own UI didn't flip the stored
+switch, so the next tap tried to end an already-ended session.)
 
 ## One-time setup (the user's hands)
 
-1. Install the current APK (`Muse-Voice-Mode-Shortcut-1.7.0.apk`).
+1. Install the current APK (`Muse-Voice-Mode-Shortcut-1.9.0.apk`).
    Coming from v1.6.0 (or v1.5.1) it upgrades **in place** — same
    package, same cert, accessibility grant and side-button
    mapping preserved; skip straight to the Buds setup in the
@@ -227,11 +240,10 @@ run if absent.
 
 ## Layout
 
-- `src/com/jonathancruzate/metamusevoicemodeshortcut/VoiceState.java` — persisted
-  switch + transient hunt flags
+- `src/com/jonathancruzate/metamusevoicemodeshortcut/VoiceState.java` — transient
+  hunt flags only; nothing persisted (v1.9.0)
 - `src/com/jonathancruzate/metamusevoicemodeshortcut/VoiceLauncher.java` — the
-  toggle: `launchVoice` / `endVoice`, `ACTION_ASSIST` + Muse
-  foregrounding, buzzes
+  toggle: the single `toggle()`, `ACTION_ASSIST` into Muse, buzzes
 - `src/com/jonathancruzate/metamusevoicemodeshortcut/VoiceAccessibilityService.java`
   — both button hunts
 - `src/com/jonathancruzate/metamusevoicemodeshortcut/MainActivity.java` — launcher
@@ -396,6 +408,42 @@ adaptive icon (background #F0F2F5, foreground at 76% centred). Verified:
 icon extracted from the built APK matches the approved art; apksigner
 verify passed. APK: Muse-Voice-Mode-Shortcut-1.8.1.apk, SHA-256 `2d7e3b9872c3896050c0ff3e7ddb14b7ad0e9dc2ecd18a3605048744b204ee68`.
 Not installed by this handling; ready to install.
+
+## v1.9.0 (2026-12-11) — stateless toggle, no stored state
+
+The user's orders, 2026-12-11: the shortcut does not need
+separate turning-on and turning-off functions since either way
+it is a toggle, and no stored state is necessary. The user then
+hit the stored-state bug live: a press meant to start a session
+took the OFF path off the stale persisted flag and toasted
+"Turning off needs the Muse Voice Mode Shortcut accessibility
+service enabled".
+
+What changed:
+- `VoiceState` holds no SharedPreferences and no `session_active`
+  flag — it is per-trigger in-memory hunt flags only.
+- `VoiceLauncher` exposes only `toggle()`; `launchVoice()` /
+  `endVoice()` are gone. toggle() checks the accessibility
+  service first (absent → one direction-free toast, nothing
+  else), defers through the v1.8.0 unlock trampoline when locked
+  (which now re-enters toggle()), arms one hunt, and opens Muse.
+- `VoiceAccessibilityService` runs that one hunt: first readable
+  Muse window decides — session markers present → end tap
+  (double buzz, Back → Home fallback), absent → voice-button tap
+  (short buzz). Decision latches in memory for the hunt only.
+- Setup screen no longer displays a switch state (there is none
+  to display); its text explains the live decision.
+
+Verified at build time: full build clean; dex audit shows no
+`session_active`, no `voice_state`, no SharedPreferences use, and
+no "Turning off" string anywhere in the APK; the new generic
+toast and the session-marker ids are present. versionCode 13.
+APK: Muse-Voice-Mode-Shortcut-1.9.0.apk, 145,046 B, SHA-256
+`23f8baad4a9c2c9f8a9fb3b071cd2a61b5d034791b4f5e56aed331ca2178ce1f`,
+same cert as every prior version, so it upgrades in place and
+the accessibility grant, side-button mapping, and Buds mapping
+carry over. Not installed by this handling; on-device
+verification is the user's next press.
 
 ## Updates with Obtainium
 
