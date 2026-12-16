@@ -157,8 +157,10 @@ proof.
 cd <workspace>/muse-voice-mode-shortcut && ./build.sh
 ```
 
-Raw javac/d8/aapt2 flow via the meta-muse-widget SDK (build-tools
-35.0.0, android-35, read-only toolchain use) + Temurin JDK 21. No
+Raw javac/d8/aapt2 flow via the leftover SDK at
+~/workspace/meta-muse-widget/tools/sdk (build-tools 35.0.0,
+android-35, read-only toolchain use; the app project itself moved
+to ~/workspace/muse-widget) + Temurin JDK 21. No
 Gradle, no emulator touched. Output:
 `Muse-Voice-Mode-Shortcut-<VERSION_NAME>.apk` in the repo root,
 signed and verified by the script. Creates the keystore on first
