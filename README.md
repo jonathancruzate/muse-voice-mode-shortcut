@@ -460,3 +460,13 @@ same-height controls, text fits its element, one control per
 function, no decision-narrating notes. Light and dark both follow
 the system. UI only: behavior, permissions, and signing preserved.
 The launcher tap stays UI-free (translucent theme, no flash); suite styling applies to the one-time setup screen only. v1.10.0 (code 14). v1.10.1 (code 15, Dec 17, 2026): Samsung header row on the setup screen (title left, refresh icon right, scrolling with content), suite fix order; no pill nav in this app.
+
+## Install it with Muse
+
+Just give this prompt to your Muse:
+
+> "Install Muse Voice Mode Shortcut from https://github.com/jonathancruzate/muse-voice-mode-shortcut, read the README, install it, set it up for me, and show me how to use it."
+
+## Updates with Obtainium
+
+Or add this repo in [Obtainium](https://github.com/ImranR98/Obtainium): it tracks the GitHub releases and keeps the app updated automatically. It works really well.
