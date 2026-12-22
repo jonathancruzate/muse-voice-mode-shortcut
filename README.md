@@ -1,4 +1,4 @@
-# Muse Voice Mode Shortcut (v1.9.0, built 2026-12-11)
+# Muse Voice Mode Shortcut (v1.11.0, built 2026-12-22)
 
 A one-icon **switch** for Muse voice mode on Jonathan's phone,
 built at his direct ask ("Create a Muse Voice Mode Shortcut apk
@@ -34,6 +34,53 @@ switch — on, off, on, off.**
   The cert DN still reads `CN=Muse Voice` — it is the
   pre-rename keystore's internal name, kept deliberately:
   changing it would break in-place upgrades.
+
+## v1.11.0 (2026-12-22): optional Shizuku boost
+
+Suite-wide rollout Jonathan approved 2026-12-22; reference:
+Muse Device Assistance v1.57.0. Shizuku is an OPTIONAL boost
+tier, never a dependency: the switch works fully without it.
+
+Honest capability, from the code: the launch (`ACTION_ASSIST`)
+is already ungated and the accessibility service still has to
+read the live Muse window to decide start vs end (Shizuku has
+no verb for another app's view tree), so accessibility stays
+required. The boost covers the fragile act half: with Shizuku
+installed, running, and granted to this app, the hunt injects
+a real tap at the found voice/end button's bounds center with
+shell identity (lands whether or not the node is clickable,
+where `ACTION_CLICK` could miss), and the end fallback prefers
+injected Back/Home keys over accessibility global actions. Any
+boost failure falls back to the exact pre-boost accessibility
+path.
+
+- Quiet status on the setup screen (now `SetupActivity`, on
+  the long-press "Voice Mode Setup" shortcut; the launcher tap
+  still toggles UI-free when configured): one "Boost: off"
+  line when Shizuku is absent, no nag, and a one-tap grant
+  REQUEST button only when Shizuku is installed and running
+  but ungranted. The app never grants itself; the last input
+  lane used is named in the status (in-memory only).
+- Narrow verbs only (`BoostUserService`: ping, tap one point,
+  Back/Home key re-checked in-process). No generic shell
+  passthrough, no swipe, no force-stop.
+- Vendored official dev.rikka.shizuku 13.1.5
+  api/provider/aidl/shared, house pattern (AAR+POM in
+  `libs-src/`, extracted jars in `libs/`, both local-only;
+  hashes and full record in
+  `docs/v1.11.0-shizuku-boost-2026-12-22.md`). No AndroidX;
+  build guard fails if any androidx class is defined in the
+  dex.
+- versionCode 16. APK `Muse-Voice-Mode-Shortcut-1.11.0.apk`,
+  177,894 bytes, SHA-256
+  `7be33602716245ea768fa3f40fd77bbc35e1543cfa7ef455e233c7e1e9ba8ed7`.
+  Same signing cert, upgrades in place.
+- Installed on the Fold8 Dec 22, 2026 over ADB under the
+  suite device lock: 1.10.1/code 15 to 1.11.0/code 16,
+  read back versionCode 16 / versionName 1.11.0,
+  lastUpdateTime 2026-12-22 15:54:09. Shizuku grant over ADB
+  (`pm grant` API_V23, exit 0), read back `granted=true`,
+  `shizuku_server` running as shell, Shizuku app 13.6.0.
 
 ## The switch
 

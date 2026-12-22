@@ -1,12 +1,14 @@
 package com.jonathancruzate.metamusevoicemodeshortcut;
 
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.provider.Settings;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.widget.Toast;
 
-/** The toggle — the ONLY entry point (the user's orders,
+/** The toggle — the ONLY entry point (Jonathan's orders,
  *  2026-12-11: no separate turning-on / turning-off functions,
  *  and no stored state). toggle() does not know or remember
  *  whether voice mode is on: it arms one hunt, opens Muse via
@@ -18,7 +20,26 @@ public final class VoiceLauncher {
 
     private VoiceLauncher() {}
 
+    /** True when our accessibility service is enabled (running
+     *  instance, or listed in the secure setting). */
+    public static boolean isA11yEnabled(Context ctx) {
+        if (VoiceAccessibilityService.instance != null) return true;
+        try {
+            String enabled = Settings.Secure.getString(ctx.getContentResolver(),
+                    Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+            if (enabled == null) return false;
+            String mine = new ComponentName(ctx,
+                    VoiceAccessibilityService.class).flattenToString();
+            return enabled.contains(mine);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     public static void toggle(Context ctx) {
+        // Warm the optional Shizuku boost binder while Muse opens
+        // (v1.11.0); a no-op when Shizuku is absent or ungranted.
+        ShizukuBoost.ensureBound(ctx);
         VoiceAccessibilityService a11y = VoiceAccessibilityService.instance;
         if (a11y == null) {
             // Without the service there is no hunt and no way to

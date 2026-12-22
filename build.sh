@@ -4,6 +4,14 @@
 # android-35), used READ-ONLY for compilation, + Temurin JDK 21.
 # Framework-only app (no AndroidX): javac/d8/aapt2 raw flow, same as
 # Muse for Android Auto. No emulator is touched by this build.
+# v1.11.0: vendored official Shizuku 13.1.5 (dev.rikka.shizuku
+# api/provider/aidl/shared) for the OPTIONAL boost tier, house
+# pattern from Muse Device Assistance v1.57.0: AAR+POM in
+# libs-src/, extracted classes.jar in libs/ (both local-only build
+# inputs, like the keystore; provenance + SHA-256 in README).
+# The androidx.annotation runtime dep in the Shizuku POMs is NOT
+# vendored: annotations only, stripped/never executed, and the dex
+# guard below fails the build if any androidx class is defined.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -14,8 +22,8 @@ BT="$SDK/build-tools/35.0.0"
 ANDROID_JAR="$SDK/platforms/android-35/android.jar"
 KS="keystore/musevoice.keystore"
 KS_PASS_FILE="keystore/keystore-password.txt"
-VERSION_CODE=15
-VERSION_NAME="1.10.1"
+VERSION_CODE=16
+VERSION_NAME="1.11.0"
 
 rm -rf build
 mkdir -p build/gen build/classes build/dex keystore
@@ -44,15 +52,51 @@ echo "== aapt2 link =="
   --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" \
   build/res.zip
 
+echo "== vendored Shizuku jars =="
+# Extract classes.jar from each vendored AAR if libs/ is missing
+# (fresh checkout with libs-src/ restored); verify hashes when the
+# jars are already present is left to the README record.
+mkdir -p libs
+for aar in libs-src/shizuku-*-13.1.5.aar; do
+  base="$(basename "$aar" .aar)"
+  if [ ! -f "libs/$base.jar" ]; then
+    unzip -p "$aar" classes.jar > "libs/$base.jar"
+    echo "extracted libs/$base.jar from $aar"
+  fi
+done
+LIB_JARS="$(ls libs/shizuku-*-13.1.5.jar)"
+LIB_CP="$(echo "$LIB_JARS" | tr '\n' ':' | sed 's/:$//')"
+ls -la $LIB_JARS
+
 echo "== javac =="
 find src build/gen -name "*.java" > build/sources.txt
-javac -source 8 -target 8 -bootclasspath "$ANDROID_JAR" -d build/classes @build/sources.txt
+javac -source 11 -target 11 -cp "$ANDROID_JAR:$LIB_CP" -d build/classes @build/sources.txt
 
 echo "== d8 =="
-"$BT/d8" --release --min-api 29 --lib "$ANDROID_JAR" --output build/dex $(find build/classes -name "*.class")
+"$BT/d8" --release --min-api 29 --lib "$ANDROID_JAR" --output build/dex $(find build/classes -name "*.class") $LIB_JARS
+
+echo "== guard: dex defines app + Shizuku classes, no androidx =="
+"$BT/dexdump" -f build/dex/classes.dex > build/dexdump.txt
+for extra in build/dex/classes2.dex build/dex/classes3.dex; do
+  [ -f "$extra" ] && "$BT/dexdump" -f "$extra" >> build/dexdump.txt
+done
+for cls in "Lcom/jonathancruzate/metamusevoicemodeshortcut/MainActivity;" \
+           "Lcom/jonathancruzate/metamusevoicemodeshortcut/SetupActivity;" \
+           "Lcom/jonathancruzate/metamusevoicemodeshortcut/ShizukuBoost;" \
+           "Lcom/jonathancruzate/metamusevoicemodeshortcut/BoostUserService;" \
+           "Lcom/jonathancruzate/metamusevoicemodeshortcut/VoiceAccessibilityService;" \
+           "Lrikka/shizuku/Shizuku;" \
+           "Lrikka/shizuku/ShizukuProvider;"; do
+  grep -q "Class descriptor.*$cls" build/dexdump.txt \
+    || { echo "GUARD FAIL: $cls missing from dex" >&2; exit 1; }
+done
+if grep -q "Class descriptor  : 'Landroidx/" build/dexdump.txt; then
+  echo "GUARD FAIL: androidx class defined in dex" >&2; exit 1
+fi
+echo "dex guards passed"
 
 echo "== package dex =="
-(cd build/dex && zip -q ../unsigned.apk classes.dex)
+(cd build/dex && zip -q ../unsigned.apk *.dex)
 
 echo "== zipalign + sign =="
 "$BT/zipalign" -f 4 build/unsigned.apk build/aligned.apk

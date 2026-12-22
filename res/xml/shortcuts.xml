@@ -12,4 +12,15 @@
             android:targetClass="com.jonathancruzate.metamusevoicemodeshortcut.ShortcutActivity" />
         <categories android:name="android.shortcut.conversation" />
     </shortcut>
+    <shortcut
+        android:shortcutId="muse-voice-mode-setup"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/setup_short_label"
+        android:shortcutLongLabel="@string/setup_long_label">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.jonathancruzate.metamusevoicemodeshortcut"
+            android:targetClass="com.jonathancruzate.metamusevoicemodeshortcut.SetupActivity" />
+    </shortcut>
 </shortcuts>

@@ -4,15 +4,36 @@
 
     <queries>
         <package android:name="com.facebook.aura" />
+        <!-- v1.11.0: detect the optional Shizuku install. -->
+        <package android:name="moe.shizuku.privileged.api" />
     </queries>
 
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- v1.11.0 Shizuku OPTIONAL boost tier: declaring the API
+         permission + provider only lets Shizuku hand this app its
+         binder when Jonathan grants access inside Shizuku. The
+         app works fully without Shizuku installed; nothing here
+         grants anything by itself. -->
+    <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
 
     <application
         android:label="Muse Voice Mode Shortcut"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:allowBackup="false">
+
+        <!-- v1.11.0 Shizuku client registration (provider AAR
+             contract): V3 support meta-data + the binder provider
+             Shizuku delivers its binder through. -->
+        <meta-data android:name="moe.shizuku.client.V3_SUPPORT"
+            android:value="true" />
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="com.jonathancruzate.metamusevoicemodeshortcut.shizuku"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
 
         <!-- Launcher icon = the shortcut itself. Translucent theme:
              when configured, MainActivity launches voice and finishes
@@ -29,6 +50,16 @@
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
         </activity>
+
+        <!-- Setup/status screen (v1.11.0): reached from the
+             long-press "Voice Mode Setup" app shortcut, or from
+             MainActivity while the accessibility service is off.
+             Carries the quiet Shizuku boost status and the
+             one-tap grant request. Not a toggle variant. -->
+        <activity
+            android:name=".SetupActivity"
+            android:exported="true"
+            android:theme="@style/SuiteTheme" />
 
         <!-- Direct shortcut target (long-press shortcut + pinned
              home-screen shortcuts): no UI, fires the voice launch.
@@ -64,6 +95,19 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <!-- Locked-screen trampoline (v1.8.0): wakes the display,
+             shows over the keyguard, and asks the system to
+             dismiss it so a trigger on a locked phone can
+             proceed; the hunt re-locks at its end. Started only
+             by our own code. -->
+        <activity
+            android:name=".UnlockActivity"
+            android:exported="false"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <service
             android:name=".VoiceAccessibilityService"

@@ -55,7 +55,31 @@ always.
   (family scheme `com.jonathancruzate.metamuse` + `voicemodeshortcut`).
   Display label everywhere (app, accessibility service, setup
   screen, both shortcut labels): **Muse Voice Mode Shortcut**.
-- **Current version: 1.10.1, versionCode 15** (built 2026-12-17).
+- **Current version: 1.11.0, versionCode 16** (built 2026-12-22).
+- **Shizuku optional boost (v1.11.0, code 16, Dec 22, 2026):**
+  suite-wide rollout Jonathan approved 2026-12-22, reference
+  Device Assistance v1.57.0. Optional tier, never a dependency:
+  launch is already ungated and accessibility still reads the
+  live Muse window (Shizuku cannot), so the boost covers only
+  the act half: injected tap at the found voice/end button's
+  bounds center instead of `ACTION_CLICK`, injected Back/Home
+  in the end fallback, exact accessibility fallback on any
+  boost failure. Quiet Boost status plus one-tap grant REQUEST
+  (only when installed and running but ungranted; never
+  self-grant, no nag when absent) on `SetupActivity`, reached
+  via the long-press "Voice Mode Setup" shortcut; launcher tap
+  still toggles UI-free. Narrow `BoostUserService` verbs only
+  (ping, tap, Back/Home key), no shell passthrough. Vendored
+  dev.rikka.shizuku 13.1.5, no AndroidX (dex guard). APK
+  177,894 bytes, SHA-256
+  `7be33602716245ea768fa3f40fd77bbc35e1543cfa7ef455e233c7e1e9ba8ed7`.
+  Record: `docs/v1.11.0-shizuku-boost-2026-12-22.md`.
+- Installed on the Fold8 Dec 22, 2026 over ADB under the
+  suite device lock: 1.10.1/code 15 to 1.11.0/code 16,
+  read back versionCode 16 / versionName 1.11.0,
+  lastUpdateTime 2026-12-22 15:54:09. Shizuku grant over ADB
+  (`pm grant` API_V23, exit 0), read back `granted=true`,
+  `shizuku_server` running as shell, Shizuku app 13.6.0.
 - **Samsung header row (v1.10.1, versionCode 15, Dec 17, 2026):** Jonathan's suite fix order. The setup screen's lone 22sp title became the suite header row: title left, refresh icon button right (44dp, re-reads accessibility status), scrolling with content (screen now in a ScrollView). No pill nav exists in this app; ShortcutActivity and UnlockActivity render no UI. APK 149,222 bytes, SHA-256 `45a7eaccd8902b7b3ef178a84c108d890d2ec2a568a1707cb2582968ee9a5ad5`. Installed on the Fold8, read back 1.10.1/15, lastUpdateTime 2026-12-17 03:07:17.
 
   Version truth lives in `build.sh` (`VERSION_CODE` /
@@ -63,8 +87,12 @@ always.
   `Muse-Voice-Mode-Shortcut-1.9.0.apk` in the repo root
   (SHA-256 `23f8baad4a9c2c9f8a9fb3b071cd2a61b5d034791b4f5e56aed331ca2178ce1f`
   per the README).
-- Framework-only (no AndroidX), min SDK 29 / target 35. Only
-  permission: `VIBRATE`. Queries only `com.facebook.aura` (Muse).
+- Framework-only (no AndroidX), min SDK 29 / target 35.
+  Permissions: `VIBRATE` plus, since v1.11.0, the optional
+  Shizuku API permission `moe.shizuku.manager.permission.API_V23`
+  (declaring it grants nothing; Jonathan grants in Shizuku).
+  Queries `com.facebook.aura` (Muse) and
+  `moe.shizuku.privileged.api`.
 - **Signing:** own keystore `keystore/musevoice.keystore` (password
   file alongside, 0600 — never print or commit its contents). Cert
   SHA-256
