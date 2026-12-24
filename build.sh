@@ -22,8 +22,8 @@ BT="$SDK/build-tools/35.0.0"
 ANDROID_JAR="$SDK/platforms/android-35/android.jar"
 KS="keystore/musevoice.keystore"
 KS_PASS_FILE="keystore/keystore-password.txt"
-VERSION_CODE=16
-VERSION_NAME="1.11.0"
+VERSION_CODE=17
+VERSION_NAME="1.11.1"
 
 rm -rf build
 mkdir -p build/gen build/classes build/dex keystore

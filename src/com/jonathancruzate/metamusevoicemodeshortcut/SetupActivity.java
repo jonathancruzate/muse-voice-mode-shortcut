@@ -4,13 +4,18 @@ import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.ShortcutInfo;
 import android.content.pm.ShortcutManager;
+import android.content.res.Configuration;
 import android.graphics.drawable.Icon;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.view.Gravity;
 import android.view.View;
+import android.view.WindowInsets;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -26,6 +31,13 @@ import android.widget.Toast;
  *  Shizuku; this app never grants itself. */
 public class SetupActivity extends Activity {
 
+    private static final int MEDIUM_MIN_WIDTH_DP = 600;
+    private static final int EXPANDED_MIN_WIDTH_DP = 840;
+    private static final int LARGE_MIN_WIDTH_DP = 1200;
+    private static final int CONTENT_MAX_WIDTH_DP = 720;
+
+    private LinearLayout root;
+    private final java.util.List<Button> actionButtons = new java.util.ArrayList<>();
     private TextView status;
     private TextView boostStatus;
     private Button boostGrantButton;
@@ -34,7 +46,7 @@ public class SetupActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        LinearLayout root = new LinearLayout(this);
+        root = new LinearLayout(this);
         root.setBackgroundColor(getColor(R.color.canvas));
         root.setOrientation(LinearLayout.VERTICAL);
         int pad = dp(16);
@@ -109,10 +121,84 @@ public class SetupActivity extends Activity {
         });
         root.addView(boostGrantButton);
 
-        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        FrameLayout centerWrap = new FrameLayout(this);
+        centerWrap.addView(root, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER_HORIZONTAL));
+
+        ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(getColor(R.color.canvas));
-        scroll.addView(root);
+        scroll.setFillViewport(true);
+        scroll.addView(centerWrap);
+        applySystemBarInsets(scroll);
         setContentView(scroll);
+        applyResponsiveLayout();
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        applyResponsiveLayout();
+    }
+
+    private void applyResponsiveLayout() {
+        if (root == null) return;
+        int wdp = getResources().getConfiguration().screenWidthDp;
+        boolean wide = wdp >= MEDIUM_MIN_WIDTH_DP;
+        int sidePad = dp(wdp >= LARGE_MIN_WIDTH_DP ? 48
+                : wdp >= EXPANDED_MIN_WIDTH_DP ? 32
+                : wide ? 24 : 16);
+        int vPad = dp(16);
+        root.setPadding(sidePad, vPad, sidePad, vPad);
+
+        FrameLayout.LayoutParams rlp = (FrameLayout.LayoutParams) root.getLayoutParams();
+        if (rlp != null) {
+            rlp.width = wide ? Math.min(dp(CONTENT_MAX_WIDTH_DP),
+                    dp(wdp)) : FrameLayout.LayoutParams.MATCH_PARENT;
+            rlp.gravity = Gravity.CENTER_HORIZONTAL;
+            root.setLayoutParams(rlp);
+        }
+
+        for (Button b : actionButtons) {
+            LinearLayout.LayoutParams blp = (LinearLayout.LayoutParams) b.getLayoutParams();
+            if (blp == null) continue;
+            if (wide) {
+                blp.width = LinearLayout.LayoutParams.WRAP_CONTENT;
+                blp.height = LinearLayout.LayoutParams.WRAP_CONTENT;
+                b.setMinWidth(dp(200));
+                b.setMinimumWidth(dp(200));
+                b.setMaxWidth(dp(360));
+                b.setPadding(dp(24), dp(12), dp(24), dp(12));
+            } else {
+                blp.width = LinearLayout.LayoutParams.MATCH_PARENT;
+                blp.height = dp(48);
+                b.setMinWidth(0);
+                b.setMinimumWidth(0);
+                b.setMaxWidth(Integer.MAX_VALUE);
+                b.setPadding(dp(16), 0, dp(16), 0);
+            }
+            b.setLayoutParams(blp);
+        }
+    }
+
+    private void applySystemBarInsets(View target) {
+        target.setOnApplyWindowInsetsListener((v, insets) -> {
+            int l = 0, t = 0, r = 0, b = 0;
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets sys = insets.getInsets(
+                        WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                l = sys.left; t = sys.top; r = sys.right; b = sys.bottom;
+            } else {
+                l = insets.getSystemWindowInsetLeft();
+                t = insets.getSystemWindowInsetTop();
+                r = insets.getSystemWindowInsetRight();
+                b = insets.getSystemWindowInsetBottom();
+            }
+            v.setPadding(l, t, r, b);
+            return insets;
+        });
+        target.requestApplyInsets();
     }
 
     @Override
@@ -220,6 +306,7 @@ public class SetupActivity extends Activity {
         lp.topMargin = dp(8);
         b.setLayoutParams(lp);
         b.setOnClickListener(onClick);
+        actionButtons.add(b);
         return b;
     }
     // Muse Android suite design system (Dec 14, 2026): canvas, card,
